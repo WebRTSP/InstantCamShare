@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/icons">
+        <file alias="camera-video-dark.svg">icons/camera-video-dark.svg</file>
+        <file alias="camera-video-light.svg">icons/camera-video-light.svg</file>
+        <file alias="log-out-dark.svg">icons/log-out-dark.svg</file>
+        <file alias="log-out-light.svg">icons/log-out-light.svg</file>
+    </qresource>
+</RCC>
