@@ -70,11 +70,21 @@ set(SOURCES
     Log.cpp
     Config.h
     Config.cpp
-    app.qrc
     Theme.h
     Theme.cpp
+    Notification.h
+    StreamerMain.h
+    StreamerMain.cpp
     main.cpp
     README.md
+)
+
+set(RESOURCES
+    app.qrc
+    icons/camera-video-light.svg
+    icons/camera-video-dark.svg
+    icons/log-out-light.svg
+    icons/log-out-dark.svg
 )
 
 if(WIN32)
@@ -82,13 +92,6 @@ if(WIN32)
         app.rc
     )
 endif()
-
-set(ICONS
-    icons/camera-video-light.svg
-    icons/camera-video-dark.svg
-    icons/log-out-light.svg
-    icons/log-out-dark.svg
-)
 
 if(WIN32)
     set(INSTALLER_FILES
@@ -102,8 +105,8 @@ endif()
 qt_add_executable(${PROJECT_NAME}
     WIN32
     ${SOURCES}
+    ${RESOURCES}
     ${PLATFORM_SOURCES}
-    ${ICONS}
     ${INSTALLER_FILES}
 )
 
