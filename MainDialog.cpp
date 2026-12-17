@@ -1,6 +1,7 @@
 #include "MainDialog.h"
 #include "ui_MainDialog.h"
 
+#include "Constants.h"
 #include "AppContext.h"
 
 
@@ -20,6 +21,10 @@ MainDialog::MainDialog(AppContext* appContext, QWidget* parent) noexcept :
     _appContext(appContext)
 {
     _ui->setupUi(this);
+    setWindowTitle(APPLICATION_SHORT_NAME);
+
+    connect(_ui->hideButton, &QPushButton::pressed, this, &QDialog::accept);
+
     setAttribute(Qt::WA_DeleteOnClose);
 
     Q_ASSERT(!_appContext->mainDialog);

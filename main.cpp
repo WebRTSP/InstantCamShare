@@ -12,6 +12,7 @@
 
 #include "Helpers/ConfigHelpers.h"
 
+#include "Constants.h"
 #include "Log.h"
 #include "Config.h"
 #include "Theme.h"
@@ -86,7 +87,7 @@ namespace
 
         QAction* manageAction = menu->addAction(
             Theme::icon("camera-video"),
-            QObject::tr("CamShare Control..."));
+            QObject::tr("%1 Control...").arg(APPLICATION_SHORT_NAME));
         QObject::connect(
             manageAction,
             &QAction::triggered, qApp,
