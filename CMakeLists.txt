@@ -73,8 +73,13 @@ set(SOURCES
     Theme.h
     Theme.cpp
     Notification.h
-    StreamerMain.h
-    StreamerMain.cpp
+    NotificationProxy.h
+    NotificationProxy.cpp
+    AppContext.h
+    AppContext.cpp
+    MainDialog.h
+    MainDialog.cpp
+    MainDialog.ui
     main.cpp
     README.md
 )

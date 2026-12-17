@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QSystemTrayIcon>
 #include <QMenu>
+#include <QString>
 
 #include <libconfig.h>
 
@@ -14,6 +15,7 @@
 #include "Log.h"
 #include "Config.h"
 #include "Theme.h"
+#include "AppContext.h"
 
 
 namespace
@@ -21,7 +23,7 @@ namespace
     void LoadConfig(
         Config* loadedConfig,
         const Config* appConfig,
-        const std::string& configFile)
+        const std::string& configFile) noexcept
     {
         if(!g_file_test(configFile.c_str(),  G_FILE_TEST_IS_REGULAR)) {
             Log()->info("Config \"{}\" not found", configFile);
@@ -51,7 +53,7 @@ namespace
         }
     }
 
-    bool LoadConfig(Config* config)
+    bool LoadConfig(Config* config) noexcept
     {
         const std::deque<std::string> configDirs = ::ConfigDirs();
         if(configDirs.empty())
@@ -74,14 +76,29 @@ namespace
         return success;
     }
 
-    void RefreshTrayMenu(const Config& config, QMenu* menu)
+    void RefreshTrayMenu(
+        const Config& config,
+        AppContext* context,
+        QMenu* menu) noexcept
     {
-        menu->clear();
+        if(!menu->isEmpty())
+            return;
 
-        // menu->addSeparator();
+        QAction* manageAction = menu->addAction(
+            Theme::icon("camera-video"),
+            QObject::tr("CamShare Control..."));
+        QObject::connect(
+            manageAction,
+            &QAction::triggered, qApp,
+            [context] () {
+                MainDialog::Show(context);
+            });
+
+        menu->addSeparator();
+
         QAction* quitAction = menu->addAction(
             Theme::icon("log-out"),
-            "Quit");
+            QObject::tr("Quit"));
         QObject::connect(quitAction, &QAction::triggered, qApp, &QApplication::quit);
     }
 }
@@ -110,16 +127,25 @@ int main(int argc, char *argv[])
     if(!QSystemTrayIcon::isSystemTrayAvailable())
         return -1;
 
+    AppContext context;
+
     QMenu trayMenu;
-    RefreshTrayMenu(config, &trayMenu);
-    QObject::connect(&trayMenu, &QMenu::aboutToShow, [config, &trayMenu] () {
-        RefreshTrayMenu(config, &trayMenu);
-    });
+    RefreshTrayMenu(config, &context, &trayMenu);
+    QObject::connect(
+        &trayMenu,
+        &QMenu::aboutToShow,
+        [config, context = &context, &trayMenu] () {
+            RefreshTrayMenu(config, context, &trayMenu);
+        });
 
     QSystemTrayIcon trayIcon(Theme::icon("camera-video"));
     trayIcon.setContextMenu(&trayMenu);
-    //QObject::connect(&trayIcon, &QSystemTrayIcon::activated, [] () {
-    //});
+    QObject::connect(
+        &trayIcon,
+        &QSystemTrayIcon::activated,
+        [context = &context] () {
+            MainDialog::Show(context);
+        });
     trayIcon.show();
 
     return app.exec();
