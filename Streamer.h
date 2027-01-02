@@ -5,7 +5,7 @@
 #include <QNetworkAccessManager>
 #include <QTimer>
 
-#include "WebRTSP/Signalling/WsClient.h"
+#include "WebRTSP/SoupWsClient/SoupWsClient.h"
 
 
 class Streamer final : public QObject
@@ -16,7 +16,7 @@ class Streamer final : public QObject
     struct RenderDelegate;
 
 public:
-    typedef WsClient::AgentCredentials AgentCredentials;
+    typedef SoupWsClient::AgentCredentials AgentCredentials;
 
     Streamer(const Streamer&) = delete;
     Streamer(Streamer&&) = delete;

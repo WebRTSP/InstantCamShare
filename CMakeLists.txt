@@ -26,6 +26,10 @@ find_package(Qt6 REQUIRED
 qt_standard_project_setup()
 
 if(WIN32)
+    set(GSTREAMER_ROOT "$ENV{GSTREAMER_1_0_ROOT_MSVC_X86_64}")
+endif()
+
+if(WIN32)
     include(FetchContent)
 
     set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build shared libraries" FORCE)
@@ -46,19 +50,11 @@ if(WIN32)
     )
     FetchContent_MakeAvailable(libconfig)
 
-    set(GSTREAMER_ROOT_DIR "$ENV{GSTREAMER_1_0_ROOT_MSVC_X86_64}")
-    set(GSTREAMER_INCLUDE_DIRS
-        "${GSTREAMER_ROOT_DIR}/include/glib-2.0"
-        "${GSTREAMER_ROOT_DIR}/lib/glib-2.0/include"
-        "${GSTREAMER_ROOT_DIR}/include/gstreamer-1.0"
-    )
-    set(GSTREAMER_LIBRARIES
-        "${GSTREAMER_ROOT_DIR}/lib/glib-2.0.lib"
-        "${GSTREAMER_ROOT_DIR}/lib/gobject-2.0.lib"
-        "${GSTREAMER_ROOT_DIR}/lib/gstreamer-1.0.lib"
+    set(GLIB_INCLUDE_DIRS
     )
 
-    add_subdirectory(WebRTSP/RtStreaming/deps/CxxPtr)
+    set(GLIB_LIBRARIES
+    )
 else()
     find_package(Threads REQUIRED)
     find_package(PkgConfig REQUIRED)
@@ -67,6 +63,8 @@ else()
     pkg_search_module(LIBCONFIG REQUIRED libconfig)
 endif()
 
+set(SOUP_WS_CLIENT_SUPPORT ON CACHE BOOL "libsoup based client is required" FORCE)
+set(SIGNALLING_SUPPORT OFF CACHE BOOL "app doesn't use libwebsocket based signaling" FORCE)
 add_subdirectory(WebRTSP)
 
 set(SOURCES
@@ -132,10 +130,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 if(WIN32)
     target_include_directories(${PROJECT_NAME} PRIVATE
-        ${GSTREAMER_INCLUDE_DIRS}
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE
-        ${GSTREAMER_LIBRARIES}
         spdlog
         libconfig
     )
@@ -144,13 +140,11 @@ else()
         ${GLIB_INCLUDE_DIRS}
         ${SPDLOG_INCLUDE_DIRS}
         ${LIBCONFIG_INCLUDE_DIRS}
-        ${GSTREAMER_INCLUDE_DIRS}
     )
     target_link_libraries(${PROJECT_NAME} PRIVATE
         ${GLIB_LDFLAGS}
         ${SPDLOG_LDFLAGS}
         ${LIBCONFIG_LDFLAGS}
-        ${GSTREAMER_LDFLAGS}
         Threads::Threads
     )
 endif()
@@ -163,6 +157,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt::Svg
     CxxPtr
     Helpers
+    SoupWsClient
     Signalling
     RtStreaming
 )
@@ -172,43 +167,10 @@ if(WIN32)
     file(TO_CMAKE_PATH "$ENV{GSTREAMER_1_0_ROOT_MSVC_X86_64}/lib/gstreamer-1.0" GSTREAMER_LIB_DIR)
 
     set(GSTREAMER_BIN_FILES
-        ffi-7.dll
-        gio-2.0-0.dll
-        glib-2.0-0.dll
-        gmodule-2.0-0.dll
-        gobject-2.0-0.dll
-        gstaudio-1.0-0.dll
-        gstbase-1.0-0.dll
-        gstnet-1.0-0.dll
-        gstpbutils-1.0-0.dll
-        gstreamer-1.0-0.dll
-        gstriff-1.0-0.dll
-        gstrtp-1.0-0.dll
-        gstrtsp-1.0-0.dll
-        gstsdp-1.0-0.dll
-        gsttag-1.0-0.dll
-        gstvideo-1.0-0.dll
-        intl-8.dll
-        libcrypto-3-x64.dll
-        libssl-3-x64.dll
-        orc-0.4-0.dll
-        pcre2-8-0.dll
-        rtmp-1.dll
-        z-1.dll
     )
     list(TRANSFORM GSTREAMER_BIN_FILES PREPEND "${GSTREAMER_BIN_DIR}/")
 
     set(GSTREAMER_LIB_FILES
-        gstasf.dll
-        gstaudiotestsrc.dll
-        gstcoreelements.dll
-        gstflv.dll
-        gstplayback.dll
-        gstrtmp.dll
-        gstrtp.dll
-        gstrtpmanager.dll
-        gstrtsp.dll
-        gstudp.dll
     )
     list(TRANSFORM GSTREAMER_LIB_FILES PREPEND "${GSTREAMER_LIB_DIR}/")
 
@@ -253,9 +215,6 @@ if(WIN32)
             DESTINATION .
             RENAME AppxManifest.xml)
 
-        if(YOUTUBE_LIVE_STREAMER)
-            set(CPACK_PACKAGE_NAME "YouTubeLiveStreamer")
-        endif()
         set(CPACK_GENERATOR "External")
         set(CPACK_EXTERNAL_ENABLE_STAGING TRUE)
         set(CPACK_EXTERNAL_PACKAGE_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/installer/MakeAppX.cmake")

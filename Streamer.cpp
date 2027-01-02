@@ -14,7 +14,6 @@
 
 #include "Helpers/Actor.h"
 #include "WebRTSP/RtStreaming/GstRtStreaming/GstCameraStreamer.h"
-#include "WebRTSP/Signalling/WsClient.h"
 
 #include "AgentSession.h"
 #include "GstVideoBuffer.h"
@@ -23,7 +22,7 @@
 namespace
 {
     inline constexpr const char* CredentialsEndpoint = "https://signaling.webrtsp.org:5443/api/credentials";
-    inline constexpr const char* SignalingServer = "webrtsps://signaling.webrtsp.org";
+    inline constexpr const char* SignalingServer = "wss://signaling.webrtsp.org:5555";
 
     inline constexpr QLatin1StringView ViewUrlTemplate("https://signaling.webrtsp.org/view#%1@%2");
 
@@ -54,7 +53,7 @@ namespace
             QByteArray::OmitTrailingEquals).toStdString();
     }
 
-    std::optional<WsClient::AgentCredentials>
+    std::optional<Streamer::AgentCredentials>
     ParseCredentialsReply(const QByteArray& reply) noexcept
     {
         QJsonParseError parseError {};
@@ -83,7 +82,7 @@ namespace
         if(!agentIdIt->isString() || !accessTokenIt->isString())
             return std::nullopt;
 
-        return WsClient::AgentCredentials {
+        return Streamer::AgentCredentials {
             .agentId = agentIdIt->toString().toStdString(),
             .accessToken = accessTokenIt->toString().toStdString()
         };
@@ -93,8 +92,8 @@ namespace
 // should be accessed only from Actor actions
 struct Streamer::ActorContext :
     public Actor::Context,
-    public WsClient::Callbacks,
-    public WsClient::SessionFactory,
+    public SoupWsClient::Callbacks,
+    public SoupWsClient::SessionFactory,
     public GstCameraStreamer::Callbacks
 {
     ActorContext(
@@ -152,7 +151,7 @@ struct Streamer::ActorContext :
 
     void updateAuth(
         Streamer* streamer,
-        std::optional<WsClient::AgentCredentials>&& newAgentCredentials,
+        std::optional<Streamer::AgentCredentials>&& newAgentCredentials,
         bool forceRegenerateAccessToken) noexcept;
 
     virtual std::unique_ptr<rtsp::Session>
@@ -165,20 +164,20 @@ struct Streamer::ActorContext :
 
     const std::string clientId;
     Streamer *const owner;
-    std::optional<WsClient::AgentCredentials> agentCredentials;
+    std::optional<Streamer::AgentCredentials> agentCredentials;
 
     GMainContext* mainContext = nullptr;
     GMainLoop* mainLoop = nullptr;
 
     std::unique_ptr<GstCameraStreamer> cameraStreamer;
-    std::unique_ptr<WsClient> wsClient;
+    std::unique_ptr<SoupWsClient> wsClient;
 
     AgentSession::Config agentSessionConfig;
 };
 
 void Streamer::ActorContext::updateAuth(
     Streamer* streamer,
-    std::optional<WsClient::AgentCredentials>&& newAgentCredentials,
+    std::optional<Streamer::AgentCredentials>&& newAgentCredentials,
     bool forceRegenerateAccessToken) noexcept
 {
     bool urlUpdated = false;
@@ -277,7 +276,7 @@ struct Streamer::Private
         Fetching,
         Available
     } credentialsState;
-    std::optional<WsClient::AgentCredentials> agentCredentials; // temporary storage
+    std::optional<Streamer::AgentCredentials> agentCredentials; // temporary storage
 
     std::shared_ptr<ActorContext> actorContext;
     Actor actor;
@@ -426,7 +425,7 @@ void Streamer::fetchCredentialsFinished()
     if(reply->error() == QNetworkReply::NoError &&
         QString::compare(ApplicationJson, contentType, Qt::CaseInsensitive) == 0)
     {
-        std::optional<WsClient::AgentCredentials> agentCredentials =
+        std::optional<AgentCredentials> agentCredentials =
             ParseCredentialsReply(reply->readAll());
         if(agentCredentials.has_value()) {
             _p->credentialsState = CredentialsState::Available;
@@ -520,38 +519,31 @@ void Streamer::activateStreamer() noexcept
                 return;
             }
 
-            WsClientConfig clientConfig;
-            if(!WebRTSPUrlParse(SignalingServer, &clientConfig)) {
+            std::unique_ptr<SoupWsClient> wsClient = std::make_unique<SoupWsClient>(
+                SignalingServer,
+                context,
+                context);
+
+            if(!wsClient->connect(
+                context->clientId,
+                context->agentCredentials.value()))
+            {
                 emit context->owner->internalError();
                 return;
             }
 
-            std::unique_ptr<WsClient> wsClient = std::make_unique<WsClient>(
-                clientConfig,
-                context,
-                context);
-
-            if(!wsClient->init(context->mainLoop)) {
-                assert(false), context->agentCredentials;
-                return;
-            }
-
             context->wsClient = std::move(wsClient);
-
-            context->wsClient->connectAsAgent(
-                context->clientId,
-                context->agentCredentials);
         } else {
-            WsClient& wsClient = *context->wsClient;
+            SoupWsClient& wsClient = *context->wsClient;
 
             switch(wsClient.state()) {
-            case WsClient::State::Disconnected:
-                wsClient.connectAsAgent(
+            case SoupWsClient::State::Disconnected:
+                wsClient.connect(
                     context->clientId,
-                    context->agentCredentials);
+                    context->agentCredentials.value());
                 break;
-            case WsClient::State::Connecting:
-            case WsClient::State::Connected:
+            case SoupWsClient::State::Connecting:
+            case SoupWsClient::State::Connected:
                 if(context->clientId != wsClient.clientId() ||
                    (context->agentCredentials.has_value() &&
                     context->agentCredentials != wsClient.agentCredentials()))
@@ -559,7 +551,7 @@ void Streamer::activateStreamer() noexcept
                     wsClient.disconnect();
                 }
                 break;
-            case WsClient::State::Disconnecting:
+            case SoupWsClient::State::Disconnecting:
                 break;
             }
         }
@@ -583,13 +575,13 @@ void Streamer::deactivateStreamer() noexcept
             return;
 
         switch(context->wsClient->state()) {
-            case WsClient::State::Disconnected:
+            case SoupWsClient::State::Disconnected:
                 break;
-            case WsClient::State::Connecting:
-            case WsClient::State::Connected:
+            case SoupWsClient::State::Connecting:
+            case SoupWsClient::State::Connected:
                 context->wsClient->disconnect();
                 break;
-            case WsClient::State::Disconnecting:
+            case SoupWsClient::State::Disconnecting:
                 break;
         }
     });
